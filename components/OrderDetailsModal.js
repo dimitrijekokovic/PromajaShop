@@ -434,16 +434,6 @@ export default function OrderDetailsModal({
         }
     }
 
-    function handleBexLabel() {
-        if (!bexShipmentId) return;
-
-        window.open(`/api/orders/${order._id}/bex?action=label`, "_blank", "noopener");
-    }
-
-    function handlePackingSlip() {
-        window.open(`/orders/${order._id}/packing-slip`, "_blank", "noopener");
-    }
-
     async function handleCancelBexShipment() {
         if (!bexShipmentId) return;
 
@@ -732,13 +722,14 @@ export default function OrderDetailsModal({
                     )}
 
                     <div className="bex-actions">
-                        <button
+                        <a
                             className="btn-default"
-                            onClick={handlePackingSlip}
-                            disabled={bexLoading}
+                            href={`/orders/${order._id}/packing-slip`}
+                            target="_blank"
+                            rel="noreferrer"
                         >
                             Stampaj za pakovanje
-                        </button>
+                        </a>
                         {!bexShipmentId && (
                             <button
                                 className="btn-default"
@@ -786,13 +777,14 @@ export default function OrderDetailsModal({
                             </button>
                         )}
                         {bexShipmentId && (
-                            <button
+                            <a
                                 className="btn-default"
-                                onClick={handleBexLabel}
-                                disabled={bexLoading}
+                                href={`/api/orders/${order._id}/bex?action=label`}
+                                target="_blank"
+                                rel="noreferrer"
                             >
                                 Stampaj adresnicu
-                            </button>
+                            </a>
                         )}
                         {bexShipmentId && (
                             <button
