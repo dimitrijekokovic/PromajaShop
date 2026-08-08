@@ -2,6 +2,7 @@ import NextAuth from "next-auth";
 import GoogleProvider from "next-auth/providers/google";
 import { MongoDBAdapter } from "@next-auth/mongodb-adapter";
 import clientPromise from "@/lib/mongodb"; // Putanja ka tvojoj MongoDB konekciji
+import { isDevAdminRequest } from "@/lib/devAuth";
 
 // Lista admin email adresa
 const adminEmails = ["dimitrije.kokovic@gmail.com", "lazarbatas@gmail.com"];
@@ -45,6 +46,10 @@ export default NextAuth(authOptions);
 // Helper funkcija za proveru da li je admin
 export async function isAdminRequest(req, res) {
   try {
+    if (isDevAdminRequest(req)) {
+      return true;
+    }
+
     const { getServerSession } = require("next-auth");
     const session = await getServerSession(req, res, authOptions);
 

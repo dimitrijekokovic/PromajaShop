@@ -4,6 +4,7 @@ import { useRouter } from "next/router";
 import Spinner from "./Spinner";
 import { ReactSortable } from "react-sortablejs";
 import Image from "next/image";
+import Swal from "sweetalert2";
 
 
 export default function ProductForm({
@@ -70,21 +71,33 @@ export default function ProductForm({
     const data = {
       title,
       description,
-      price,
-      stock,
+      price: Number(price),
+      stock: Number(stock),
       images,
       category: isExclusive ? null : category,
       properties: productProperties,
       isExclusive,
     };
-    
-    if (_id) {
-      await axios.put(`/api/products`, { ...data, _id });
-    } else {
-      await axios.post("/api/products", data);
-    }
 
-    setGoToProducts(true);
+    try {
+      if (_id) {
+        await axios.put(`/api/products`, { ...data, _id });
+      } else {
+        await axios.post("/api/products", data);
+      }
+
+      setGoToProducts(true);
+    } catch (error) {
+      console.error("Greska pri cuvanju proizvoda:", error);
+      Swal.fire(
+        "Greska",
+        error.response?.data?.error ||
+          error.response?.data?.message ||
+          error.message ||
+          "Proizvod nije sacuvan.",
+        "error",
+      );
+    }
   }
 
   if (goToProducts) {

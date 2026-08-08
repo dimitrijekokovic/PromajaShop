@@ -76,19 +76,25 @@ export default async function handle(req, res) {
       const isAdmin = await isAdminRequest(req, res);
       if (!isAdmin) return;
 
+      const parsedPrice = Number(price);
+      const parsedStock = Number(stock);
+
       // Kreiranje novog proizvoda
-      if (!title || !price || (category === undefined && !req.body.isExclusive)) {
+      if (!title || !Number.isFinite(parsedPrice) || (category === undefined && !req.body.isExclusive)) {
         return res.status(400).json({ error: "Nedostaju obavezna polja za kreiranje proizvoda" });
+      }
+      if (!Number.isFinite(parsedStock) || parsedStock < 0) {
+        return res.status(400).json({ error: "Kolicina na stanju mora biti validan broj" });
       }
       
       const productDoc = await Product.create({
         title,
         description,
-        price,
+        price: parsedPrice,
         images,
         category: category || null,
         properties,
-        stock,
+        stock: parsedStock,
         isExclusive: req.body.isExclusive || false,
       });
       
@@ -98,15 +104,24 @@ export default async function handle(req, res) {
 
     if (method === "PUT") {
       const { _id, title, description, price, images, category, properties, stock, isExclusive } = req.body;
+      const parsedPrice = Number(price);
+      const parsedStock = Number(stock);
 
       if (!_id) {
         return res.status(400).json({ error: "ID proizvoda je obavezan za ažuriranje" });
       }
 
+      if (!title || !Number.isFinite(parsedPrice)) {
+        return res.status(400).json({ error: "Naziv i cena su obavezni za azuriranje proizvoda" });
+      }
+      if (!Number.isFinite(parsedStock) || parsedStock < 0) {
+        return res.status(400).json({ error: "Kolicina na stanju mora biti validan broj" });
+      }
+
       try {
         await Product.updateOne(
           { _id },
-          { title, description, price, images, category: category || null, properties, stock,
+          { title, description, price: parsedPrice, images, category: category || null, properties, stock: parsedStock,
             isExclusive: isExclusive || false, }
         );
         return res.status(200).json({ success: true });

@@ -12,6 +12,9 @@ export default function Nav({show}) {
     const {pathname} = router;
 
     async function logout() {
+        if (process.env.NODE_ENV === 'development') {
+            await fetch('/api/dev-auth', { method: 'DELETE' });
+        }
         await signOut({ callbackUrl: '/' });
     }
     

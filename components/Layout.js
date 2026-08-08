@@ -1,16 +1,42 @@
 import { useSession, signIn, signOut } from "next-auth/react";
 import Nav from "@/components/Nav";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Logo from "./Logo";
+
+const devAuthEnabled = process.env.NODE_ENV === "development";
+
+function hasDevAdminCookie() {
+  if (typeof document === "undefined") return false;
+  return document.cookie
+    .split(";")
+    .map((cookie) => cookie.trim())
+    .includes("promaja_dev_admin=1");
+}
 
 export default function Layout({children}) {
   const [showNav, setShowNav] = useState(false);
+  const [devAuthed, setDevAuthed] = useState(false);
   const { data: session } = useSession();
-  if (!session) {
+
+  useEffect(() => {
+    setDevAuthed(devAuthEnabled && hasDevAdminCookie());
+  }, []);
+
+  async function devLogin() {
+    await fetch("/api/dev-auth", { method: "POST" });
+    window.location.reload();
+  }
+
+  if (!session && !devAuthed) {
     return (
       <div className="bg-gray-800 w-screen h-screen flex items-center">
-      <div className="text-center w-full">
+      <div className="text-center w-full flex flex-col items-center gap-3">
           <button onClick={() => signIn('google')} className="bg-white p-2 px-4 rounded-lg">Login with Google</button>
+          {devAuthEnabled && (
+            <button onClick={devLogin} className="bg-orange-500 text-white p-2 px-4 rounded-lg">
+              Local dev login
+            </button>
+          )}
       </div>
       </div>
     );

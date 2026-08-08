@@ -1,6 +1,4 @@
-import mongoose from 'mongoose';
-
-const mongoose = require('mongoose');
+import mongoose from "mongoose";
 
 const OrderSchema = new mongoose.Schema({
   name: { type: String, required: true },
@@ -12,14 +10,53 @@ const OrderSchema = new mongoose.Schema({
   country: { type: String, required: true },
   products: [
     {
+      productId: String,
       name: String,
-      price: Number, // Dodaj cenu proizvoda
+      price: Number,
       quantity: Number,
     },
   ],
-  total: { type: Number, required: true }, // Dodaj ukupnu cenu
-  status: { type: String, default: 'pending' },
+  total: { type: Number, required: true },
+  status: { type: String, default: "pending" },
+  bex: {
+    shipmentId: Number,
+    trackingValue: String,
+    shipmentStatus: Number,
+    deliveryFee: Number,
+    payToSender: Number,
+    createdAt: Date,
+    cancelledAt: Date,
+    cancelResponse: mongoose.Schema.Types.Mixed,
+    statusCheckedAt: Date,
+    statusResponse: mongoose.Schema.Types.Mixed,
+    currentStatusName: String,
+    currentStatusLocation: String,
+    currentStatusAt: Date,
+    currentStatusRaw: mongoose.Schema.Types.Mixed,
+    shipmentDetailsResponse: mongoose.Schema.Types.Mixed,
+    shipmentDetails: mongoose.Schema.Types.Mixed,
+    stateName: String,
+    shipmentState: String,
+    totalPrice: Number,
+    pickUpDate: Date,
+    deliveryDate: Date,
+    lastUpdate: Date,
+    complaint: String,
+    codPaid: Boolean,
+    codPaidAt: Date,
+    lastPayload: mongoose.Schema.Types.Mixed,
+    lastRequest: mongoose.Schema.Types.Mixed,
+    lastPreviewRequest: mongoose.Schema.Types.Mixed,
+    lastEndpoint: String,
+    lastAddressResolution: mongoose.Schema.Types.Mixed,
+    lastResponse: mongoose.Schema.Types.Mixed,
+    lastHttpStatus: Number,
+    lastError: String,
+    lastErrorAt: Date,
+  },
+  bexShipmentId: Number,
+  bexTrackingValue: String,
   createdAt: { type: Date, default: Date.now },
 });
 
-module.exports = mongoose.models.Order || mongoose.model('Order', OrderSchema);
+export default mongoose.models.Order || mongoose.model("Order", OrderSchema);

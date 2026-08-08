@@ -1,13 +1,116 @@
 import Cors from "cors";
 import clientPromise from "@/lib/mongodb";
 import { ObjectId } from "mongodb";
-import Order from "@/models/Order";
 import { isAdminRequest } from "./auth/[...nextauth]";
 
 const cors = Cors({
   origin: "http://localhost:3001",
-  methods: ["GET", "POST", "DELETE"],
+  methods: ["GET", "POST", "PUT", "DELETE"],
 });
+
+function getBexOrdersStartDate() {
+  const configuredDate = process.env.BEX_ORDERS_START_DATE
+    ? new Date(process.env.BEX_ORDERS_START_DATE)
+    : null;
+
+  if (configuredDate && !Number.isNaN(configuredDate.getTime())) {
+    return configuredDate;
+  }
+
+  return new Date("2026-08-07T22:00:00.000Z");
+}
+
+function getBexStatusFilter(status) {
+  const scopedFilter = status === "all"
+    ? {}
+    : { createdAt: { $gte: getBexOrdersStartDate() } };
+
+  switch (status) {
+    case "not_created":
+      return {
+        ...scopedFilter,
+        $and: [
+          {
+            $or: [
+              { bexShipmentId: { $exists: false } },
+              { bexShipmentId: null },
+              { bexShipmentId: "" },
+            ],
+          },
+          {
+            $or: [
+              { bexTrackingValue: { $exists: false } },
+              { bexTrackingValue: null },
+              { bexTrackingValue: "" },
+            ],
+          },
+          {
+            $or: [
+              { "bex.shipmentId": { $exists: false } },
+              { "bex.shipmentId": null },
+              { "bex.shipmentId": "" },
+            ],
+          },
+          {
+            $or: [
+              { "bex.trackingValue": { $exists: false } },
+              { "bex.trackingValue": null },
+              { "bex.trackingValue": "" },
+            ],
+          },
+          {
+            $or: [
+              { "bex.cancelledAt": { $exists: false } },
+              { "bex.cancelledAt": null },
+            ],
+          },
+        ],
+      };
+    case "active":
+      return {
+        ...scopedFilter,
+        $and: [
+          {
+            $or: [
+              { bexShipmentId: { $nin: [null, ""] } },
+              { bexTrackingValue: { $nin: [null, ""] } },
+              { "bex.shipmentId": { $nin: [null, ""] } },
+              { "bex.trackingValue": { $nin: [null, ""] } },
+            ],
+          },
+          {
+            $or: [
+              { "bex.cancelledAt": { $exists: false } },
+              { "bex.cancelledAt": null },
+            ],
+          },
+          { "bex.currentStatusName": { $not: /storn|ispor|delivered/i } },
+        ],
+      };
+    case "recorded":
+      return { ...scopedFilter, "bex.currentStatusName": /evident/i };
+    case "delivered":
+      return { ...scopedFilter, "bex.currentStatusName": /ispor|delivered/i };
+    case "problem":
+      return {
+        ...scopedFilter,
+        $or: [
+          { "bex.lastError": { $nin: [null, ""] } },
+          { "bex.currentStatusName": /gres|problem|vracen/i },
+        ],
+      };
+    case "cancelled":
+      return {
+        ...scopedFilter,
+        $or: [
+          { "bex.cancelledAt": { $exists: true, $ne: null } },
+          { "bex.currentStatusName": /storn/i },
+        ],
+      };
+    default:
+      return {};
+  }
+}
 
 function runMiddleware(req, res, fn) {
   return new Promise((resolve, reject) => {
@@ -27,13 +130,21 @@ export default async function handler(req, res) {
   const db = client.db();
 
   // Public checkout can create orders. Admin reads/deletes must be protected.
-  if (req.method === "GET" || req.method === "DELETE") {
+  if (req.method === "GET" || req.method === "PUT" || req.method === "DELETE") {
     const isAdmin = await isAdminRequest(req, res);
     if (!isAdmin) return;
   }
 
   if (req.method === "GET") {
-    const { email, stats, page = 1, limit = 10, month, year } = req.query;
+    const {
+      email,
+      stats,
+      page = 1,
+      limit = 10,
+      month,
+      year,
+      bexStatus = "all",
+    } = req.query;
 
     if (stats === "true") {
       try {
@@ -94,7 +205,10 @@ export default async function handler(req, res) {
 
     try {
       const skip = (page - 1) * limit;
-      const filter = email ? { email } : {};
+      const filter = {
+        ...(email ? { email } : {}),
+        ...getBexStatusFilter(bexStatus),
+      };
 
       const total = await db.collection("orders").countDocuments(filter);
       const orders = await db
@@ -202,6 +316,74 @@ export default async function handler(req, res) {
       console.error("Error creating order:", error);
       return res.status(500).json({ success: false, message: "Server error" });
     }
+  } else if (req.method === "PUT") {
+    const { id } = req.query;
+    const { name, phoneNumber, city, postalCode, streetAddress, country } = req.body;
+
+    if (!id || !ObjectId.isValid(id)) {
+      return res.status(400).json({ message: "Valid order ID is required" });
+    }
+
+    const updates = {};
+    if (name !== undefined) updates.name = String(name).trim();
+    if (phoneNumber !== undefined) updates.phoneNumber = String(phoneNumber).trim();
+    if (city !== undefined) updates.city = String(city).trim();
+    if (postalCode !== undefined) updates.postalCode = String(postalCode).trim();
+    if (streetAddress !== undefined) {
+      updates.streetAddress = String(streetAddress).trim();
+    }
+    if (country !== undefined) updates.country = String(country).trim();
+
+    if (
+      !updates.name ||
+      !updates.phoneNumber ||
+      !updates.city ||
+      !updates.postalCode ||
+      !updates.streetAddress
+    ) {
+      return res.status(400).json({ message: "Delivery fields are required" });
+    }
+
+    try {
+      const existingOrder = await db.collection("orders").findOne(
+        { _id: new ObjectId(id) },
+        { projection: { bex: 1, bexShipmentId: 1 } },
+      );
+
+      if (!existingOrder) {
+        return res.status(404).json({ message: "Order not found" });
+      }
+
+      if (
+        existingOrder.bex?.shipmentId ||
+        existingOrder.bexShipmentId ||
+        existingOrder.bex?.trackingValue
+      ) {
+        return res.status(409).json({
+          message: "Cancel the Bex shipment before changing delivery address",
+        });
+      }
+
+      const result = await db.collection("orders").findOneAndUpdate(
+        { _id: new ObjectId(id) },
+        {
+          $set: {
+            ...updates,
+            "bex.lastAddressResolution": null,
+            "bex.lastPreviewRequest": null,
+            "bex.lastError": "",
+            "bex.lastErrorAt": null,
+            updatedAt: new Date(),
+          },
+        },
+        { returnDocument: "after" },
+      );
+
+      return res.status(200).json({ order: result.value });
+    } catch (error) {
+      console.error("Error updating order delivery fields:", error);
+      return res.status(500).json({ message: "Error updating order" });
+    }
   } else if (req.method === "DELETE") {
     const { id } = req.query;
     if (!id) {
@@ -214,7 +396,7 @@ export default async function handler(req, res) {
       return res.status(500).json({ message: "Error deleting order" });
     }
   } else {
-    res.setHeader("Allow", ["GET", "POST", "DELETE"]);
+    res.setHeader("Allow", ["GET", "POST", "PUT", "DELETE"]);
     res.status(405).json({ message: `Method ${req.method} not allowed` });
   }
 }

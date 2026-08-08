@@ -4,6 +4,7 @@ import { useState } from "react";
 import styles from "@/styles/accounts.module.css"; // Import CSS Modules
 import { getServerSession } from "next-auth";
 import { authOptions } from "./api/auth/[...nextauth]";
+import { isDevAdminRequest } from "@/lib/devAuth";
 
 export default function AccountsPage({ users }) {
   const [currentPage, setCurrentPage] = useState(1);
@@ -77,7 +78,7 @@ export default function AccountsPage({ users }) {
 export async function getServerSideProps(context) {
   const session = await getServerSession(context.req, context.res, authOptions);
 
-  if (session?.user?.role !== "admin") {
+  if (session?.user?.role !== "admin" && !isDevAdminRequest(context.req)) {
     return {
       redirect: {
         destination: "/",

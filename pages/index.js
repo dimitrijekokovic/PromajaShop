@@ -7,6 +7,8 @@ import Image from "next/image";
 
 export default function Home() {
   const { data: session } = useSession();
+  const userName = session?.user?.name || "Local Admin";
+  const userImage = session?.user?.image;
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -30,17 +32,23 @@ export default function Home() {
       <div className="bg-gray-100 p-6 rounded-lg shadow-lg">
         <div className="flex justify-between items-center mb-6">
           <h2 className="text-2xl font-extrabold text-gray-700">
-            Cao, <b>{session?.user?.name}</b>
+            Cao, <b>{userName}</b>
           </h2>
           <div className="flex items-center bg-gray-200 gap-3 text-black rounded-lg p-3 shadow-lg">
-          <Image
-            src={session?.user?.image}
-            alt="User avatar"
-            width={40}
-            height={40}
-            className="rounded-full shadow-md"
-          />
-            <span className="text-lg font-medium">{session?.user?.name}</span>
+          {userImage ? (
+            <Image
+              src={userImage}
+              alt="User avatar"
+              width={40}
+              height={40}
+              className="rounded-full shadow-md"
+            />
+          ) : (
+            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-gray-800 text-sm font-bold text-white">
+              LA
+            </div>
+          )}
+            <span className="text-lg font-medium">{userName}</span>
           </div>
         </div>
         <h3 className="text-2xl font-bold text-gray-800 mb-6">
