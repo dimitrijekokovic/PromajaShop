@@ -11,6 +11,10 @@ import { isAdminRequest } from "../auth/[...nextauth]";
 const STATUS_REFRESH_WINDOW_MS = 30 * 60 * 1000;
 const MAX_BATCH_SIZE = 15;
 
+export const config = {
+  maxDuration: 60,
+};
+
 function isFinishedOrder(order) {
   const statusName = String(order?.bex?.currentStatusName || "").toLowerCase();
 

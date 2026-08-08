@@ -14,6 +14,10 @@ import { isAdminRequest } from "../auth/[...nextauth]";
 
 const MAX_BULK_CREATE = 10;
 
+export const config = {
+  maxDuration: 60,
+};
+
 function getBexOrdersStartDate() {
   const configuredDate = process.env.BEX_ORDERS_START_DATE
     ? new Date(process.env.BEX_ORDERS_START_DATE)

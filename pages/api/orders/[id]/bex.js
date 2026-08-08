@@ -17,6 +17,10 @@ import {
 import { ObjectId } from "mongodb";
 import { isAdminRequest } from "../../auth/[...nextauth]";
 
+export const config = {
+  maxDuration: 60,
+};
+
 function isValidObjectId(id) {
   return ObjectId.isValid(id);
 }
