@@ -5,6 +5,8 @@ import {
   buildBexPostShipmentsRequest,
   buildResolvedBexShipmentPayload,
   extractCreatedShipment,
+  getBexPaymentConfigErrors,
+  getBexPaymentSummary,
   getBexConfig,
   getMissingBexConfig,
 } from "@/lib/bex";
@@ -105,6 +107,8 @@ export default async function handler(req, res) {
       const { payload, addressResolution } =
         await buildResolvedBexShipmentPayload(order, config);
       const missingConfig = getMissingBexConfig(config, payload.payToSender);
+      const paymentSummary = getBexPaymentSummary(order, config);
+      const paymentConfigErrors = getBexPaymentConfigErrors(config);
 
       if (missingConfig.length) {
         skipped.push({
@@ -115,10 +119,23 @@ export default async function handler(req, res) {
         continue;
       }
 
+      if (paymentConfigErrors.length) {
+        skipped.push({
+          orderId,
+          orderLabel,
+          reason: paymentConfigErrors[0],
+        });
+        continue;
+      }
+
       if (!addressResolution.used) {
         const bex = {
           ...(order.bex || {}),
-          deliveryFee: payload.payToSender - (Number(order.total) || 0),
+          deliveryFee: paymentSummary.deliveryFee,
+          collectionAmount: paymentSummary.collectionAmount,
+          freeDeliveryThreshold: paymentSummary.freeDeliveryThreshold,
+          payType: paymentSummary.payType,
+          senderPaysDelivery: paymentSummary.senderPaysDelivery,
           payToSender: payload.payToSender,
           lastPayload: payload,
           lastAddressResolution: addressResolution,
@@ -157,7 +174,11 @@ export default async function handler(req, res) {
         cancelledAt: null,
         cancelResponse: null,
         currentStatusName: "Kreirano",
-        deliveryFee: payload.payToSender - (Number(order.total) || 0),
+        deliveryFee: paymentSummary.deliveryFee,
+        collectionAmount: paymentSummary.collectionAmount,
+        freeDeliveryThreshold: paymentSummary.freeDeliveryThreshold,
+        payType: paymentSummary.payType,
+        senderPaysDelivery: paymentSummary.senderPaysDelivery,
         payToSender: payload.payToSender,
         lastPayload: payload,
         lastAddressResolution: addressResolution,

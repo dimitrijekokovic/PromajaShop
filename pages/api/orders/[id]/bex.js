@@ -6,6 +6,8 @@ import {
   buildBexPostShipmentsRequest,
   buildResolvedBexShipmentPayload,
   extractCreatedShipment,
+  getBexPaymentConfigErrors,
+  getBexPaymentSummary,
   getBexConfig,
   getMissingBexConfig,
 } from "@/lib/bex";
@@ -203,12 +205,14 @@ export default async function handler(req, res) {
 
     return res.status(200).json({
       payload: (await buildResolvedBexShipmentPayload(order)).payload,
-      deliveryFee: getBexConfig().deliveryFee,
+      paymentSummary: getBexPaymentSummary(order),
     });
   }
 
   if (req.method === "POST") {
     const config = getBexConfig();
+    const paymentSummary = getBexPaymentSummary(order, config);
+    const paymentConfigErrors = getBexPaymentConfigErrors(config);
     const { payload, addressResolution } = await buildResolvedBexShipmentPayload(
       order,
       config,
@@ -221,8 +225,10 @@ export default async function handler(req, res) {
           bodyFormat: config.postShipmentsBodyFormat,
           request: getPreviewRequest(bexRequestPayload),
           addressResolution,
+          paymentSummary,
         },
         missingConfig: getMissingBexConfig(config, payload.payToSender),
+        paymentConfigErrors,
       });
     }
 
@@ -239,6 +245,13 @@ export default async function handler(req, res) {
       return res.status(400).json({
         message: "Bex configuration is incomplete",
         missingConfig,
+      });
+    }
+
+    if (paymentConfigErrors.length) {
+      return res.status(400).json({
+        message: paymentConfigErrors[0],
+        paymentConfigErrors,
       });
     }
 
@@ -265,7 +278,11 @@ export default async function handler(req, res) {
         cancelledAt: null,
         cancelResponse: null,
         currentStatusName: "Kreirano",
-        deliveryFee: payload.payToSender - (Number(order.total) || 0),
+        deliveryFee: paymentSummary.deliveryFee,
+        collectionAmount: paymentSummary.collectionAmount,
+        freeDeliveryThreshold: paymentSummary.freeDeliveryThreshold,
+        payType: paymentSummary.payType,
+        senderPaysDelivery: paymentSummary.senderPaysDelivery,
         payToSender: payload.payToSender,
         lastPayload: payload,
         lastAddressResolution: addressResolution,
@@ -289,7 +306,11 @@ export default async function handler(req, res) {
     } catch (error) {
       const bex = {
         ...(order.bex || {}),
-        deliveryFee: payload.payToSender - (Number(order.total) || 0),
+        deliveryFee: paymentSummary.deliveryFee,
+        collectionAmount: paymentSummary.collectionAmount,
+        freeDeliveryThreshold: paymentSummary.freeDeliveryThreshold,
+        payType: paymentSummary.payType,
+        senderPaysDelivery: paymentSummary.senderPaysDelivery,
         payToSender: payload.payToSender,
         lastPayload: payload,
         lastRequest: bexRequestPayload,

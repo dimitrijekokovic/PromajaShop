@@ -23,6 +23,10 @@ function formatDate(value) {
     return Number.isNaN(parsed.getTime()) ? "" : parsed.toLocaleDateString();
 }
 
+function formatMoney(value) {
+    return `${Number(value || 0).toLocaleString("sr-RS")} RSD`;
+}
+
 function getOrderStatusLabel(status = "") {
     const labels = {
         pending: "Na cekanju",
@@ -75,8 +79,36 @@ export default function OrderDetailsModal({
     const bex = order.bex || {};
     const bexShipmentId = bex.shipmentId || order.bexShipmentId;
     const orderTotal = Number(order.total || 0);
-    const deliveryFee = Number(bex.deliveryFee ?? (orderTotal > 6000 ? 0 : 480));
-    const collectionAmount = orderTotal + deliveryFee;
+    const freeDeliveryThreshold = Number(
+        bex.freeDeliveryThreshold ??
+            bex.lastPaymentSummary?.freeDeliveryThreshold ??
+            6000,
+    );
+    const deliveryFee = Number(
+        bex.deliveryFee ??
+            bex.lastPaymentSummary?.deliveryFee ??
+            (orderTotal > freeDeliveryThreshold ? 0 : 480),
+    );
+    const collectionAmount = Number(
+        bex.collectionAmount ??
+            bex.payToSender ??
+            bex.lastPaymentSummary?.collectionAmount ??
+            orderTotal + deliveryFee,
+    );
+    const bexPayType = Number(
+        bex.payType ?? bex.lastPaymentSummary?.payType ?? 1,
+    );
+    const senderPaysDelivery =
+        bex.senderPaysDelivery ??
+        bex.lastPaymentSummary?.senderPaysDelivery ??
+        (bexPayType === 1);
+    const deliveryChargeText =
+        deliveryFee > 0
+            ? `U otkup je dodat iznos dostave ${formatMoney(deliveryFee)}.`
+            : `Dostava se ne dodaje u otkup jer je porudzbina preko ${formatMoney(freeDeliveryThreshold)}.`;
+    const senderPaymentText = senderPaysDelivery
+        ? "Bex od kupca naplacuje otkup prikazan ovde; Bex postarinu placate vi pri predaji."
+        : `Upozorenje: BEX_PAY_TYPE je ${bexPayType}, proveriti ko placa Bex postarinu pre kreiranja.`;
     const addressResolution = bex.lastAddressResolution || null;
     const addressIsConfirmed = addressResolution?.used === true;
     const addressIsRejected = addressResolution?.used === false;
@@ -175,6 +207,8 @@ export default function OrderDetailsModal({
             {
                 lastPreviewRequest: data.payload?.request || null,
                 lastAddressResolution: data.payload?.addressResolution || null,
+                lastPaymentSummary: data.payload?.paymentSummary || null,
+                lastPaymentConfigErrors: data.paymentConfigErrors || [],
                 lastError: "",
                 lastErrorAt: null,
                 lastResponse: null,
@@ -288,9 +322,10 @@ export default function OrderDetailsModal({
     async function handleCreateBexShipment() {
         setBexLoading(true);
 
+        let previewData = null;
         let previewAddressResolution = addressResolution;
         try {
-            const previewData = await fetchBexPreview();
+            previewData = await fetchBexPreview();
             previewAddressResolution = previewData.payload?.addressResolution || null;
         } catch (err) {
             setBexLoading(false);
@@ -309,9 +344,32 @@ export default function OrderDetailsModal({
             return;
         }
 
+        const paymentConfigErrors = previewData.paymentConfigErrors || [];
+        if (paymentConfigErrors.length) {
+            setBexLoading(false);
+            Swal.fire(
+                "Bex placanje nije podeseno",
+                paymentConfigErrors[0],
+                "warning",
+            );
+            return;
+        }
+        const previewPaymentSummary = previewData.payload?.paymentSummary || {};
+        const confirmCollectionAmount =
+            previewPaymentSummary.collectionAmount ?? collectionAmount;
+        const confirmOrderTotal = previewPaymentSummary.orderTotal ?? orderTotal;
+        const confirmDeliveryFee = previewPaymentSummary.deliveryFee ?? deliveryFee;
+
         const result = await Swal.fire({
             title: "Kreirati Bex posiljku?",
-            text: `Kupac placa ukupno ${collectionAmount} RSD pri preuzimanju.`,
+            html: `
+                <div style="text-align:left">
+                    <p>Otkup od kupca: <strong>${formatMoney(confirmCollectionAmount)}</strong></p>
+                    <p>Roba: <strong>${formatMoney(confirmOrderTotal)}</strong></p>
+                    <p>Dodatak za dostavu u otkupu: <strong>${formatMoney(confirmDeliveryFee)}</strong></p>
+                    <p>Bex postarinu placate vi pri predaji posiljke.</p>
+                </div>
+            `,
             icon: "warning",
             showCancelButton: true,
             confirmButtonText: "Kreiraj",
@@ -407,6 +465,7 @@ export default function OrderDetailsModal({
             "- shipmentCategory 1 bez shipmentWeight polja",
             "- insuranceAmount 0",
             "- payType 1 (posiljalac gotovina), jer payType 6 trazi odobreno bezgotovinsko placanje",
+            "- kupac placa otkup payToSender, a Bex postarinu placa posiljalac kroz payType 1",
             "- payToSenderViaAccount true jer se salje otkupna posiljka",
             "- posiljalac preko ClientID task-a i preko rucne adrese",
             "- primalac preko Bex ID adrese i preko kanonskog naziva mesta/ulice iz Bex adresara",
@@ -526,12 +585,24 @@ export default function OrderDetailsModal({
                             <p>{bexStatusText}</p>
                         </div>
                         <div className="bex-total">
-                            <span>Naplata</span>
-                            <strong>{collectionAmount} RSD</strong>
+                            <span>Otkup od kupca</span>
+                            <strong>{formatMoney(collectionAmount)}</strong>
                         </div>
                     </div>
 
                     <div className="bex-status-list">
+                        <p
+                            className={`bex-status ${
+                                senderPaysDelivery
+                                    ? "bex-status-success"
+                                    : "bex-status-error"
+                            }`}
+                        >
+                            {senderPaymentText}
+                        </p>
+                        <p className="bex-status bex-status-waiting">
+                            Roba {formatMoney(orderTotal)}. {deliveryChargeText}
+                        </p>
                         {bexShipmentId && (
                             <p className="bex-status bex-status-success">
                                 Broj posiljke: {bex.trackingValue || bexShipmentId}
@@ -569,11 +640,19 @@ export default function OrderDetailsModal({
                                 <div>
                                     <span>Otkup</span>
                                     <strong>
-                                        {bex.payToSender} RSD
+                                        {formatMoney(bex.payToSender)}
                                         {bex.codPaid ? " - isplacen" : ""}
                                     </strong>
                                 </div>
                             )}
+                            <div>
+                                <span>Placanje Bex usluge</span>
+                                <strong>
+                                    {senderPaysDelivery
+                                        ? "Posiljalac pri predaji"
+                                        : `Proveriti payType ${bexPayType}`}
+                                </strong>
+                            </div>
                             {bexPickupDate && (
                                 <div>
                                     <span>Preuzimanje</span>

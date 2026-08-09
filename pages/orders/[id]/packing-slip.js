@@ -48,6 +48,14 @@ function getDeliveryFee(order) {
   return Number(order.bex?.deliveryFee ?? (orderTotal > 6000 ? 0 : 480));
 }
 
+function getCollectionAmount(order, deliveryFee) {
+  return Number(
+    order.bex?.collectionAmount ||
+      order.bex?.payToSender ||
+      Number(order.total || 0) + deliveryFee,
+  );
+}
+
 export default function PackingSlipPage({ order }) {
   if (!order) {
     return <main className="packing-page">Porudzbina nije pronadjena.</main>;
@@ -55,7 +63,7 @@ export default function PackingSlipPage({ order }) {
 
   const shipmentId = getBexShipmentId(order);
   const deliveryFee = getDeliveryFee(order);
-  const collectionAmount = Number(order.total || 0) + deliveryFee;
+  const collectionAmount = getCollectionAmount(order, deliveryFee);
 
   return (
     <main className="packing-page">
@@ -154,12 +162,16 @@ export default function PackingSlipPage({ order }) {
             <strong>{formatMoney(order.total)}</strong>
           </div>
           <div>
-            <span>Bex dostava</span>
+            <span>Dodatak za dostavu u otkupu</span>
             <strong>{formatMoney(deliveryFee)}</strong>
           </div>
           <div>
-            <span>Naplata pri dostavi</span>
+            <span>Otkup od kupca</span>
             <strong>{formatMoney(collectionAmount)}</strong>
+          </div>
+          <div>
+            <span>Bex usluga</span>
+            <strong>Posiljalac placa pri predaji</strong>
           </div>
         </section>
 
