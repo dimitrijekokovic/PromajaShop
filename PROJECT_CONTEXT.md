@@ -2,7 +2,7 @@
 
 Ovaj dokument je handoff za Codex ili developera koji otvara ovaj repo u drugom VS Code prozoru. Ne sadrzi realne secret vrednosti iz `.env`.
 
-Zadnje vece azuriranje: 2026-08-08, posle Bex API integracije i admin workflow izmena.
+Zadnje vece azuriranje: 2026-08-09, posle Bex produkcionog deploy-a, print link fix-a i bulk timeout fix-a.
 
 ## Repository Identity
 
@@ -30,6 +30,32 @@ Validirano 2026-08-08:
 
 - `npm.cmd run build` prolazi sa Next.js 15.5.22.
 - `git diff --check` nema whitespace greske; pojavljuju se samo Windows CRLF upozorenja.
+
+Validirano 2026-08-09:
+
+- `npm.cmd run build` prolazi posle produkcionih hotfix-eva.
+- `npm.cmd run lint` prolazi; `next lint` javlja samo deprecation notice za Next.js 16.
+- Zadnji production commit na `main`: `ae4b40b Avoid Bex bulk timeout`.
+- Prethodni hotfix commit: `09208bb Fix production print links`.
+- Glavni Bex commit: `6d4744c Implement Bex order integration`.
+
+## Git And Deployment State
+
+- GitHub remote: `https://github.com/dimitrijekokovic/PromajaShop.git`
+- Production branch: `main`
+- Bex feature branch koji je prvobitno pushovan: `bex-integration`
+- Bex feature je zatim fast-forward merge-ovan u `main` i pushovan.
+- Vercel production deploy se pokrece sa `main`.
+- Preview deploy sa `bex-integration` ne menja production URL.
+- Production URL u radu: `https://promaja-shop.vercel.app`
+- Custom/public domain u praksi: `https://promajafishing.com`
+
+Important deployment notes:
+
+- Ako se promeni GitHub `main`, sacekati da Vercel deployment bude `Ready`.
+- Posle env promene u Vercel-u obavezno uraditi redeploy; vec postojeci deployment ne dobija nove env vrednosti retroaktivno.
+- Ako admin vidi star UI posle deploy-a, probati hard refresh (`Ctrl + F5`).
+- `FUNCTION_INVOCATION_TIMEOUT` u bulk Bex toku znaci da Vercel serverless funkcija traje predugo, ne da je Bex nuzno odbio zahtev.
 
 ## Environment Variables
 
@@ -126,6 +152,38 @@ Important:
 - Nikad ne commitovati ili lepiti pravi Bex token.
 - Ako se token pojavi u screenshotu/logu/chatu, traziti novi token od Bex-a pre produkcije.
 - Posle promene `.env` lokalni Next dev server treba restartovati.
+- Lokalni `.env` nije commitovan i ne ide na GitHub.
+- Vercel Production mora imati iste Bex env kljuceve kao lokalni `.env`, posebno `BEX_AUTH_TOKEN`.
+- Ako u produkciji Bex vrati `The request header "X-Auth-Token" must contain an auth token.`, u Vercel Production env nedostaje `BEX_AUTH_TOKEN` ili redeploy nije uradjen posle dodavanja env-a.
+- `NEXTAUTH_URL` za produkciju treba da odgovara produkcionom URL-u, npr. `https://promaja-shop.vercel.app` ili custom domen ako se on koristi kao primarni login URL.
+
+### Vercel Production Env Checklist
+
+Minimalno za Bex address/status/create flow:
+
+- `NEXTAUTH_URL`
+- `NEXTAUTH_SECRET`
+- `MONGODB_URI`
+- `GOOGLE_ID`
+- `GOOGLE_SECRET`
+- `BEX_AUTH_TOKEN`
+- `BEX_CLIENT_ID`
+- `BEX_API_BASE_URL`
+- `BEX_SHIPMENTS_BASE_URL`
+- `BEX_POST_SHIPMENTS_PATH`
+- `BEX_SHIPMENT_HISTORY_PATH`
+- `BEX_SENDER_USE_CLIENT_ID`
+- `BEX_SENDER_PHONE`
+- `BEX_SENDER_CONTACT_PERSON`
+- `BEX_SENDER_ACCOUNT_NUMBER`
+- `BEX_DELIVERY_FEE`
+- `BEX_TOTAL_PACKAGES`
+- `BEX_SHIPMENT_CATEGORY`
+- `BEX_SHIPMENT_CONTENTS`
+- `BEX_PAY_TYPE`
+- `BEX_PAY_TO_SENDER_VIA_ACCOUNT`
+
+Ako `BEX_SENDER_USE_CLIENT_ID=false`, Vercel mora imati i rucne sender address env vrednosti (`BEX_SENDER_NAME1`, `BEX_SENDER_PLACE`, `BEX_SENDER_STREET`, `BEX_SENDER_HOUSE_NUMBER`, itd.).
 
 ## Main Data Models
 
@@ -367,6 +425,11 @@ File: `pages/api/orders/[id]/bex.js`
 
 Admin-only Bex route za jednu porudzbinu.
 
+Runtime:
+
+- `export const config = { maxDuration: 60 }`
+- Dodato zbog Bex poziva na produkciji/Vercel-u.
+
 Methods/actions:
 
 - `POST` with `{ preview: true }`
@@ -408,6 +471,7 @@ File: `pages/api/orders/bex-statuses.js`
 
 Admin-only batch status sync.
 
+- `export const config = { maxDuration: 60 }`
 - `POST { orderIds, force }`
 - Max batch: 15.
 - Koristi `shipmentHistory` + `listShipments`.
@@ -425,6 +489,7 @@ File: `pages/api/orders/bex-create-bulk.js`
 
 Admin-only batch create Bex shipments.
 
+- `export const config = { maxDuration: 60 }`
 - `POST { orderIds }`
 - Max batch: 10.
 - Radi sekvencijalno, jednu po jednu porudzbinu, da ne zatrpa Bex API.
@@ -458,6 +523,11 @@ Posebno vazno:
 
 - Stornirana porudzbina moze ponovo da se cekira i kreira ako vise nema aktivan Bex broj.
 - Kada se ponovo kreira, `cancelledAt` i `cancelResponse` se ciste da badge ne ostane `Stornirano`.
+- Na Vercel produkciji je vidjen `FUNCTION_INVOCATION_TIMEOUT` kod batch-a od vise porudzbina.
+- Mitigacija:
+  - Bex address API response se kesira u serverless instanci u `lib/bex.js`.
+  - Bex API rute imaju `maxDuration: 60`.
+- Ako i dalje timeoutuje za veci batch, sledeci korak je da frontend salje selected orders u manjim chunk-ovima, npr. 2 porudzbine po requestu, i spaja rezultate u UI popup.
 
 ### `/api/reviews`
 
@@ -528,6 +598,9 @@ Flow:
 
 Important:
 
+- `Settlements` i `Streets` response-i se kesiraju u memoriji serverless instance oko 6 sati (`BEX_ADDRESS_CACHE_TTL_MS`).
+- Cache je per warm serverless instance; nije trajni DB cache i moze nestati kada Vercel ugasi instancu.
+- Cache je dodat da bulk create ne radi iste Bex address pozive za svaku porudzbinu i da se smanji rizik od Vercel timeout-a.
 - Street suggestions are NOT from whole Serbia.
 - Suggestions are pulled from Bex `/Streets?settlementId=...` for the selected Bex settlement.
 - UI displays selected Bex settlement/zip under suggestions.
@@ -675,6 +748,14 @@ Actions:
 - `Zatvori`
 - `Izbrisi`
 
+Production note:
+
+- `Stampaj za pakovanje` i `Stampaj adresnicu` su namerno `<a target="_blank">` linkovi, ne `window.open()` dugmad.
+- Razlog: na produkciji je `window.open()` klik izgledao kao da ne radi nista u browseru.
+- Linkovi direktno otvaraju:
+  - `/orders/{orderId}/packing-slip`
+  - `/api/orders/{orderId}/bex?action=label`
+
 ### Packing Slip
 
 File: `pages/orders/[id]/packing-slip.js`
@@ -682,6 +763,12 @@ File: `pages/orders/[id]/packing-slip.js`
 Admin-only print page.
 
 Opened from modal via `Stampaj za pakovanje`.
+
+Important:
+
+- Packing slip ruta je admin-only SSR stranica.
+- Ako korisnik nije prijavljen kao admin, ruta redirektuje na `/`.
+- U produkciji link otvara novu karticu.
 
 Shows A4 packing document:
 
@@ -755,6 +842,18 @@ Not implemented / future candidates:
   - could appear on packing slip and optionally Bex comment.
 
 ## Known Risks And Cleanup Candidates
+
+- Production incident history:
+  - `The request header "X-Auth-Token" must contain an auth token.`
+    - Uzrok: `BEX_AUTH_TOKEN` nije bio dodat u Vercel Production Environment Variables ili deployment nije redeployovan posle dodavanja.
+    - Fix: dodati Bex env vrednosti u Vercel Production i uraditi redeploy.
+  - Print dugmad nisu otvarala packing slip/adresnicu.
+    - Uzrok: `window.open()` nije pouzdano radio u produkcionom browser flow-u.
+    - Fix commit: `09208bb Fix production print links`; akcije su prebacene na prave `<a target="_blank">` linkove.
+  - Bulk create vise porudzbina je vratio `FUNCTION_INVOCATION_TIMEOUT`.
+    - Uzrok: Vercel serverless funkcija je istekla dok je batch radio vise Bex address/create poziva.
+    - Fix commit: `ae4b40b Avoid Bex bulk timeout`; dodat address cache i `maxDuration: 60`.
+    - Ako se ponovi, implementirati frontend chunking za bulk create.
 
 - Serbian mojibake/encoding remains in some older strings/logs. Newer Bex UI strings are mostly ASCII Serbian.
 - Duplicate Bex filter helper exists in `pages/api/orders.js` and `pages/orders.js`; acceptable for now, but can be extracted later.
