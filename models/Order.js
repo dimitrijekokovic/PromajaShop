@@ -44,6 +44,7 @@ const OrderSchema = new mongoose.Schema({
     totalPrice: Number,
     pickUpDate: Date,
     deliveryDate: Date,
+    salesDeliveredAt: Date,
     lastUpdate: Date,
     complaint: String,
     codPaid: Boolean,

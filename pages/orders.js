@@ -7,6 +7,7 @@ import clientPromise from "@/lib/mongodb";
 import { getServerSession } from "next-auth";
 import { authOptions } from "./api/auth/[...nextauth]";
 import { isDevAdminRequest } from "@/lib/devAuth";
+import Link from "next/link";
 
 function serializeForPage(value) {
   if (value instanceof Date) {
@@ -554,6 +555,7 @@ export default function OrdersPage({ ordersData, totalOrders, bexOrdersStartDate
           <p>{totalOrdersCount} prikazanih po izabranom filteru</p>
         </div>
         <div className={styles.ordersHeaderActions}>
+          <Link href="/sales" className={styles.refreshStatusesButton}>Prodaja / Excel</Link>
           <button
             className={styles.refreshStatusesButton}
             onClick={handleBulkCreateBex}

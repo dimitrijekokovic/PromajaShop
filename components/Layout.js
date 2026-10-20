@@ -57,7 +57,7 @@ export default function Layout({children}) {
       
       <div className="flex">
       <Nav show={showNav} />
-      <div className="flex-grow p-4">
+      <div className="flex-grow min-w-0 p-4">
         {children}
       </div>
     </div>
