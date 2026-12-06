@@ -45,14 +45,14 @@ function getBexShipmentId(order) {
 
 function getDeliveryFee(order) {
   const orderTotal = Number(order.total || 0);
-  return Number(order.bex?.deliveryFee ?? (orderTotal > 6000 ? 0 : 480));
+  return Number(order.bex?.deliveryFee ?? (order.pricingVersion === 2 ? order.shippingCost : (orderTotal > 6000 ? 0 : 480)));
 }
 
 function getCollectionAmount(order, deliveryFee) {
   return Number(
     order.bex?.collectionAmount ||
       order.bex?.payToSender ||
-      Number(order.total || 0) + deliveryFee,
+      (order.pricingVersion === 2 ? order.totalWithShipping : Number(order.total || 0) + deliveryFee),
   );
 }
 
@@ -157,6 +157,10 @@ export default function PackingSlipPage({ order }) {
         </section>
 
         <section className="packing-summary">
+          {order.pricingVersion === 2 && <>
+            <div><span>Proizvodi pre popusta</span><strong>{formatMoney(order.subtotal)}</strong></div>
+            <div><span>Popust {order.coupon?.code || ""}</span><strong>-{formatMoney(order.discountAmount)}</strong></div>
+          </>}
           <div>
             <span>Roba</span>
             <strong>{formatMoney(order.total)}</strong>

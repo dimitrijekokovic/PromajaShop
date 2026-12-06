@@ -1,0 +1,14 @@
+.git/
+.env
+.env.*
+node_modules/
+.next/
+.cache/
+artifacts/
+test-results/
+playwright-report/
+tests/
+*.log
+.codex/
+.agents/
+.aws/

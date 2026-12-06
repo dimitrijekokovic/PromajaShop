@@ -1,6 +1,13 @@
 import mongoose from "mongoose";
 
 const OrderSchema = new mongoose.Schema({
+  userId: mongoose.Schema.Types.ObjectId,
+  pricingVersion: Number,
+  subtotal: Number,
+  discountAmount: Number,
+  shippingCost: Number,
+  totalWithShipping: Number,
+  coupon: { id: String, code: String, prizeId: String, percent: Number },
   name: { type: String, required: true },
   email: { type: String, required: true },
   phoneNumber: { type: String, required: true },

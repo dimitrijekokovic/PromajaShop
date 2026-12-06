@@ -87,13 +87,13 @@ export default function OrderDetailsModal({
     const deliveryFee = Number(
         bex.deliveryFee ??
             bex.lastPaymentSummary?.deliveryFee ??
-            (orderTotal > freeDeliveryThreshold ? 0 : 480),
+            (order.pricingVersion === 2 ? order.shippingCost : (orderTotal > freeDeliveryThreshold ? 0 : 480)),
     );
     const collectionAmount = Number(
         bex.collectionAmount ??
             bex.payToSender ??
             bex.lastPaymentSummary?.collectionAmount ??
-            orderTotal + deliveryFee,
+            (order.pricingVersion === 2 ? order.totalWithShipping : orderTotal + deliveryFee),
     );
     const bexPayType = Number(
         bex.payType ?? bex.lastPaymentSummary?.payType ?? 1,
@@ -105,7 +105,7 @@ export default function OrderDetailsModal({
     const deliveryChargeText =
         deliveryFee > 0
             ? `U otkup je dodat iznos dostave ${formatMoney(deliveryFee)}.`
-            : `Dostava se ne dodaje u otkup jer je porudzbina preko ${formatMoney(freeDeliveryThreshold)}.`;
+            : "Dostava se ne dodaje u otkup prema obračunu porudžbine.";
     const senderPaymentText = senderPaysDelivery
         ? "Bex od kupca naplacuje otkup prikazan ovde; Bex postarinu placate vi pri predaji."
         : `Upozorenje: BEX_PAY_TYPE je ${bexPayType}, proveriti ko placa Bex postarinu pre kreiranja.`;
@@ -560,6 +560,12 @@ export default function OrderDetailsModal({
                     <div className="order-detail-item">
                         <span>Ukupno</span>
                         <strong>{order.total} RSD</strong>
+                        {order.pricingVersion === 2 && <div style={{ marginTop: 8, fontSize: 13 }}>
+                            <p>Proizvodi pre popusta: {formatMoney(order.subtotal)}</p>
+                            <p>Popust: −{formatMoney(order.discountAmount)} {order.coupon?.code || ""}</p>
+                            <p>Poštarina: {formatMoney(order.shippingCost)}</p>
+                            <p><b>Kupac plaća: {formatMoney(order.totalWithShipping)}</b></p>
+                        </div>}
                     </div>
                     <div className="order-detail-item order-detail-wide">
                         <span>Status narudzbine</span>
