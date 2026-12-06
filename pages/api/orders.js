@@ -129,8 +129,8 @@ export default async function handler(req, res) {
   const client = await clientPromise;
   const db = client.db();
 
-  // Public checkout can create orders. Admin reads/deletes must be protected.
-  if (req.method === "GET" || req.method === "PUT" || req.method === "DELETE") {
+  // Storefront checkout owns public order creation; every admin operation requires authentication.
+  if (["GET", "POST", "PUT", "DELETE"].includes(req.method)) {
     const isAdmin = await isAdminRequest(req, res);
     if (!isAdmin) return;
   }
